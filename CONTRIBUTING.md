@@ -11,10 +11,12 @@
 ## Workflow
 
 1. Branch from `beta`.
-2. **Gate 1 — specification.** Write the spec with numbered success criteria under
-   `docs/specs/` and wait for approval. Do not plan or implement yet.
-3. **Gate 2 — key-test mapping.** Map each success criterion to an observable test in
-   `docs/plans/` and wait for approval of the mapping.
+2. **Gate 1 — specification.** Write the spec with numbered success criteria, then
+   publish it on the issue with `npm run harness:record -- spec --issue N --body-file
+   spec.md` and wait for approval. Do not plan or implement yet.
+3. **Gate 2 — key-test mapping.** Map each success criterion to an observable test and
+   publish it with `npm run harness:record -- key-tests --issue N --body-file
+   key-tests.md`; wait for approval of the mapping.
 4. Write the approved test first and run it to see it fail for the right reason.
 5. Have the failing test reviewed against the spec before implementing.
 6. Implement the smallest change that makes it pass, then refactor under a green suite.
@@ -22,8 +24,10 @@
    `npm run test:e2e` when your change touches UI, settings, or plugin load/unload. The
    e2e run switches Obsidian to the harness test vault for the duration, so do not
    start it while you work in another vault.
-8. Record verification in `docs/verification/`: commands, output, criterion-by-criterion
-   results, and limitations.
+8. Publish verification on the pull request, pinned to the tested commit:
+   `npm run harness:record -- verification --pr N --body-file verification.md --commit
+   <sha>`. The record holds the commands, output, criterion-by-criterion results, and
+   limitations, and names the approver, date, and comment link.
 9. Commit in the repository's Conventional Commit style: a type, an optional scope, an
    emoji, then the summary. Examples from the log:
    `feat: ✨ declarative settings with legacy fallback`,

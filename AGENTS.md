@@ -33,6 +33,8 @@ library into an Obsidian vault.
 | `npm run test:e2e` | Live Obsidian run against the harness test vault. |
 | `npm run harness:audit` | Report harness gaps and stale managed files. |
 | `npm run harness:upgrade` | Refresh the managed harness files. |
+| `npm run harness:review` | Check what the community directory's scanner would object to. |
+| `npm run harness:record` | Publish a `spec`, `key-tests`, or `verification` record on the issue or PR. |
 | `npm run build` | Production bundle at `main.js`. |
 | `npm run build:dev` | Development bundle at `main.js`. |
 | `npm run lint` | ESLint over `src/` and `manifest.json`. |
@@ -53,10 +55,11 @@ library into an Obsidian vault.
 
 ## Tests and the harness
 
-- `obsidian-dev-harness` v1.7.2 is vendored under `.odh/` (CLI and templates).
+- `obsidian-dev-harness` v1.9.1 is vendored under `.odh/` (CLI and templates).
   `.obsidian-dev-harness.json` records this repo's configuration: build script `build`,
   artifact directory `.`, unit runner `node:test`, a persistent e2e vault seeded from
-  the notes of `Obsidian Sandbox`.
+  the notes of `Obsidian Sandbox`, and `records: "artifacts"` (records live on the
+  issue and pull request).
 - Do not edit managed files by hand: `scripts/run-unit-tests.mjs`, `scripts/odh.mjs`,
   `scripts/odh-vault.mjs`, `scripts/check-pr-tests.mjs`, `tests/e2e/run-obsidian-cli.mjs`,
   `.github/workflows/pr-tests.yml`, and the managed Testing block below. Add unit tests
@@ -74,10 +77,19 @@ library into an Obsidian vault.
 
 ## Work records
 
-Non-trivial work leaves three linked records in `docs/`: the spec in `docs/specs/`, the
-plan with the key-test mapping in `docs/plans/`, and verification evidence in
-`docs/verification/`. `docs/README.md` names what each file owns. The managed Testing
-section below states both gates and the TDD cycle.
+Records belong with the change: publish the spec and the key-test mapping on the
+issue, and the verification on the pull request, pinned to the commit it tested:
+
+```bash
+npm run harness:record -- spec --issue 42 --body-file spec.md
+npm run harness:record -- key-tests --issue 42 --body-file key-tests.md
+npm run harness:record -- verification --pr 77 --body-file verification.md --commit <sha>
+```
+
+`harness:record` publishes an artifact where `gh pr-artifact` is installed and posts
+a comment where it is not, and says which it did. Approval stays a human comment; the
+next record names the approver, the date, and the link. The managed Testing section
+below states both gates and the TDD cycle.
 
 <!-- odh:begin testing v8 -->
 ## Testing
