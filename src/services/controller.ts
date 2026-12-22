@@ -9,6 +9,7 @@ import { isInReadwiseLibrary, isTrackedReadwiseNote } from 'utils/tracking-utils
 import type ReadwiseMirror from '../main';
 import type { PluginContext } from '../types/plugin-context';
 import ReadwiseApi from './readwise-api';
+import { filterLibraryByTags } from './library-filter';
 
 /**
  * Controller class managing Readwise API interactions and sync operations
@@ -59,6 +60,21 @@ export class Controller {
     }
   }
 
+  private applyTagFilter(library: Library): Library {
+    const filtered = filterLibraryByTags(library, this.ctx.settings);
+    const excluded = Object.values(library.books).filter((book) => !(book.user_book_id in filtered.books));
+
+    if (excluded.length > 0) {
+      const tags = this.ctx.settings.filteredTags.join(', ');
+      const titles = excluded.map((book) => book.title).join(', ');
+      const message = `Readwise: Excluded ${excluded.length} book${excluded.length === 1 ? '' : 's'} by tag filter (tags: ${tags}): ${titles}`;
+      this.ctx.logger.debug(message);
+      if (this.ctx.settings.syncNotifications) this.ctx.notice(message);
+    }
+
+    return filtered;
+  }
+
   private prepareAtomicHighlightsCategory(library: Library): void {
     if (!this.ctx.settings.atomicHighlights) {
       return;
@@ -103,6 +119,7 @@ export class Controller {
         library = await this.api.downloadUpdates(this.ctx.settings.lastUpdated);
       }
       // ...existing filtering and writing logic...
+      library = this.applyTagFilter(library);
       this.prepareAtomicHighlightsCategory(library);
       await this.plugin.writeLibraryToMarkdown(library);
       if (this.ctx.settings.logFile) await this.plugin.writeLogToMarkdown(library);
@@ -164,7 +181,8 @@ export class Controller {
 
     try {
       this.ctx.logger.debug(`Readwise: downloading current book with ID ${trackedFile.readwiseId}...`);
-      const library = await this.api.downloadSingleBook(trackedFile.readwiseId);
+      const downloaded = await this.api.downloadSingleBook(trackedFile.readwiseId);
+      const library = this.applyTagFilter(downloaded);
       if (Object.keys(library.books).length > 0) {
         this.prepareAtomicHighlightsCategory(library);
         await this.plugin.writeLibraryToMarkdown(library);
@@ -172,7 +190,7 @@ export class Controller {
         if (this.ctx.settings.logFile) await this.plugin.writeLogToMarkdown(library);
 
         if (this.ctx.settings.syncNotifications) this.ctx.notice('Readwise: Book update complete.');
-      } else {
+      } else if (Object.keys(downloaded.books).length === 0) {
         this.ctx.notice(`Readwise: Note with id ${trackedFile.readwiseId} not found on Readwise.`);
         this.ctx.logger.warn(`Readwise: Note with id ${trackedFile.readwiseId} not found on Readwise.`);
         return;
@@ -200,7 +218,7 @@ export class Controller {
     await this.ctx.syncLock?.acquire('frontmatter-update');
     try {
       this.ctx.logger.debug('Readwise: downloading full library to update frontmatter...');
-      const library = await this.api.downloadFullLibrary();
+      const library = this.applyTagFilter(await this.api.downloadFullLibrary());
       // ...existing filtering logic...
       await this.plugin.processFrontmatterUpdatesInLibrary(library);
       let message = `Readwise: Updated ${Object.keys(library.books).length} notes`;
@@ -392,7 +410,7 @@ export class Controller {
     await this.ctx.syncLock.acquire('multiple-note-update');
 
     try {
-      const library = await this.api.downloadMultipleBooks(bookIds);
+      const library = this.applyTagFilter(await this.api.downloadMultipleBooks(bookIds));
       if (Object.keys(library.books).length > 0) {
         this.prepareAtomicHighlightsCategory(library);
 
