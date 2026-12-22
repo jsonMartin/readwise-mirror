@@ -1,5 +1,5 @@
 {
-  "harnessVersion": "1.8.0",
+  "harnessVersion": "1.9.0",
   "plugin": {
     "id": "readwise-mirror",
     "name": "Readwise Mirror"
@@ -35,5 +35,6 @@
       "no-tests-needed"
     ],
     "baseBranch": "beta"
-  }
+  },
+  "records": "artifacts"
 }
