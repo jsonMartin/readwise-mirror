@@ -1,5 +1,5 @@
 {
-  "harnessVersion": "1.9.7",
+  "harnessVersion": "1.9.8",
   "plugin": {
     "id": "readwise-mirror",
     "name": "Readwise Mirror"
