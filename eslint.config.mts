@@ -34,5 +34,7 @@ export default tseslint.config(
     'package.json',
     'main.js',
     'tests/', // Remove this line if you eventually WANT to lint your tests
+    '.odh/', // vendored obsidian-dev-harness templates and CLI
+    'scripts/' // harness scripts (node, not Obsidian source)
   ])
 );
