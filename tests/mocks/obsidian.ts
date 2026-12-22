@@ -116,6 +116,28 @@ export function normalizePath(path: string): string {
 	return p;
 }
 
+/** Locate a leading YAML frontmatter block and its content boundary. */
+export function getFrontMatterInfo(content: string) {
+	const missing = {
+		exists: false,
+		frontmatter: "",
+		from: 0,
+		to: 0,
+		contentStart: 0,
+	};
+	const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(content);
+	if (!match) return missing;
+
+	const from = "---\n".length;
+	return {
+		exists: true,
+		frontmatter: match[1],
+		from,
+		to: from + match[1].length,
+		contentStart: match[0].length,
+	};
+}
+
 // --- Notice capture -------------------------------------------------------
 
 export interface CapturedNotice {
