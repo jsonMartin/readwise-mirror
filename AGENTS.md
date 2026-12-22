@@ -55,7 +55,7 @@ library into an Obsidian vault.
 
 ## Tests and the harness
 
-- `obsidian-dev-harness` v1.9.1 is vendored under `.odh/` (CLI and templates).
+- `obsidian-dev-harness` v1.9.3 is vendored under `.odh/` (CLI and templates).
   `.obsidian-dev-harness.json` records this repo's configuration: build script `build`,
   artifact directory `.`, unit runner `node:test`, a persistent e2e vault seeded from
   the notes of `Obsidian Sandbox`, and `records: "artifacts"` (records live on the
