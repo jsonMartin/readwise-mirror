@@ -307,7 +307,7 @@ export class DeduplicatingVaultWriter {
    * @param overwrite - Whether to overwrite an existing file or create with hash
    * @returns The created or updated file
    */
-  private async writeFileToVault(file: BaseFile | AtomicFile, overwrite?: boolean): Promise<TFile> {
+  private async writeFileToVault(file: BaseFile | AtomicFile, overwrite?: boolean): Promise<TFile | null> {
     /**
      * This method looks quite convoluted and complex, which is due to the fact that
      * the vault methods to get files are case-sensitive, but the filesystem is probably not.
@@ -317,7 +317,6 @@ export class DeduplicatingVaultWriter {
      * we're trying to write.
      */
 
-    if (file.type === 'base') this.notifyFileCount();
     const path = normalizePath(`${this.getCategoryPathFromFile(file)}/${file.basename}.md`);
     try {
       const frontmatter = this.frontmatterManager.getFrontmatter(file);
@@ -327,6 +326,11 @@ export class DeduplicatingVaultWriter {
       };
 
       const fileExists = await this.app.vault.adapter.exists(path, false);
+      if (file.type === 'base' && file.doc.num_highlights === 0 && !(fileExists && overwrite)) {
+        this.ctx.logger.debug(`Skipping note for '${file.doc.title}' (${file.doc.source_url}): no highlights`);
+        return null;
+      }
+      if (file.type === 'base') this.notifyFileCount();
       if (fileExists) {
         if (overwrite) {
           const existingFile = this.vault.getFileByPath(path);
