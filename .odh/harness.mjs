@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 
-const HARNESS_VERSION = "1.9.0";
+const HARNESS_VERSION = "1.9.1";
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 // Resolution order matters: a vendored copy at `<repo>/.odh/harness.mjs` finds
 // its templates at `.odh/templates`; the skill copy finds them one level up.
@@ -553,6 +553,67 @@ async function writeWithBackup(dest, content) {
 	return true;
 }
 
+/**
+ * Add one entry to the "scripts" object, keeping the file byte-identical
+ * elsewhere. Returns null when the object cannot be located unambiguously - a
+ * regex over a single-line object happily swallows its closing brace, which is
+ * how adding a script once deleted the one before it.
+ */
+function insertScriptLine(raw, key, value) {
+	const keyAt = raw.search(/"scripts"\s*:/);
+	if (keyAt < 0) return null;
+	const open = raw.indexOf("{", raw.indexOf(":", keyAt));
+	if (open < 0) return null;
+	let depth = 0;
+	let inString = false;
+	let close = -1;
+	for (let i = open; i < raw.length; i++) {
+		const char = raw[i];
+		if (inString) {
+			if (char === "\\") i++;
+			else if (char === '"') inString = false;
+			continue;
+		}
+		if (char === '"') inString = true;
+		else if (char === "{") depth++;
+		else if (char === "}") {
+			depth--;
+			if (depth === 0) {
+				close = i;
+				break;
+			}
+		}
+	}
+	if (close < 0) return null;
+
+	const body = raw.slice(open + 1, close);
+	const lineStart = raw.lastIndexOf("\n", keyAt);
+	const objectIndent = lineStart >= 0 ? raw.slice(lineStart + 1, keyAt).match(/^[ \t]*/)[0] : "";
+	const closingIndent = raw.slice(raw.lastIndexOf("\n", close) + 1, close).match(/^[ \t]*/)?.[0] ?? `${objectIndent}  `;
+	const entryIndent = body.match(/\n([ \t]+)"/)?.[1] ?? `${closingIndent}  `;
+	const entry = `${JSON.stringify(key)}: ${JSON.stringify(value)}`;
+
+	const trimmed = body.replace(/\s+$/, "");
+	const lines = trimmed.split("\n");
+	if (lines.length <= 1) {
+		// Single line: expand it rather than appending a run of entries.
+		const existing = trimmed.trim().replace(/,$/, "");
+		const rebuilt = `${existing ? `\n${entryIndent}${existing},` : ""}\n${entryIndent}${entry}\n${closingIndent}`;
+		const next = raw.slice(0, open + 1) + rebuilt + raw.slice(close);
+		return JSON.parse(next) ? next : null;
+	}
+	const head = lines.slice(0, -1).join("\n");
+	const last = lines[lines.length - 1].replace(/,\s*$/, "");
+	const rebuilt = `${head}\n${last},\n${entryIndent}${entry}\n${closingIndent}`;
+	const next = raw.slice(0, open + 1) + rebuilt + raw.slice(close);
+	try {
+		JSON.parse(next);
+	} catch {
+		return null;
+	}
+	return next;
+}
+
 async function applyAction(action) {
 	switch (action.kind) {
 		case "create":
@@ -595,11 +656,21 @@ async function applyAction(action) {
 		}
 		case "json-script": {
 			const target = abs(action.dest);
-			const raw = (await readText(target)) ?? "{}";
+			const raw = (await readText(target)) ?? "{}\n";
 			const data = JSON.parse(raw);
 			data.scripts = data.scripts ?? {};
 			if (data.scripts[action.key] && data.scripts[action.key] !== action.value) return `skipped ${action.dest} (${action.key} differs)`;
-			data.scripts[action.key] = action.value;
+
+			// Insert one line instead of re-serialising. A JSON round trip
+			// rewrites the whole file - indentation, key order, blank lines - so
+			// a one-line addition arrives as a hundred-line diff.
+			const inserted = insertScriptLine(raw, action.key, action.value);
+			if (inserted !== null) {
+				await writeWithBackup(action.dest, inserted);
+				return `json-script ${action.dest}#${action.key}`;
+			}
+			// A shape the scanner does not understand: fall back to a parse and
+			// rewrite with the file's own indentation.
 			const indent = raw.includes('\n\t"') ? "\t" : "  ";
 			await writeWithBackup(action.dest, `${JSON.stringify(data, null, indent)}\n`);
 			return `json-script ${action.dest}#${action.key}`;
