@@ -1,40 +1,49 @@
-import { globalIgnores } from 'eslint/config';
-import obsidianmd from 'eslint-plugin-obsidianmd';
-import globals from 'globals';
-import tseslint from 'typescript-eslint';
+import { defineConfig, globalIgnores } from "eslint/config";
+import obsidianmd from "eslint-plugin-obsidianmd";
+import globals from "globals";
 
-export default tseslint.config(
+export default defineConfig(
+  globalIgnores([
+    "node_modules",
+    "dist",
+    "coverage",
+    "main.js",
+    "versions.json",
+    "package.json",
+    "package-lock.json",
+    "deploy-local.mjs",
+    "rollup.config.mjs",
+    // Test harness: headless unit tests import an esbuild-aliased `obsidian`
+    // mock, and the e2e/unit runners are plain Node scripts.
+    "tests",
+    ".odh",
+    "scripts",
+  ]),
   {
-    // Only apply TypeScript linting/parsing to your src files
-    files: ['src/**/*.ts', `manifest.json`],
+    // Type information is what the recommended rules need. Keeping this behind
+    // `files: ['src/**/*.ts']` leaves the recommended block linting files with
+    // no program behind them, and the first typed rule crashes the run.
     languageOptions: {
-      parser: tseslint.parser,
       globals: {
         ...globals.browser,
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: ['eslint.config.mts', 'manifest.json'],
+          allowDefaultProject: ["eslint.config.mts", "manifest.json"],
         },
         tsconfigRootDir: import.meta.dirname,
-        extraFileExtensions: ['.json'],
+        extraFileExtensions: [".json"],
       },
     },
   },
-  // If obsidianmd targets JS/TS, its rules will now only apply to files not ignored above
   ...obsidianmd.configs.recommended,
-  // Globally ignore EVERYTHING outside of src and standard build files
-  globalIgnores([
-    'node_modules/',
-    'dist/',
-    'coverage/',
-    '*.js',
-    '*.mjs',
-    'versions.json',
-    'package.json',
-    'main.js',
-    'tests/', // Remove this line if you eventually WANT to lint your tests
-    '.odh/', // vendored obsidian-dev-harness templates and CLI
-    'scripts/' // harness scripts (node, not Obsidian source)
-  ])
+  {
+    rules: {
+      "obsidianmd/ui/sentence-case": [
+        "warn",
+        // "readwise.io" is a product name inside a URL, not a sentence start.
+        { brands: ["Readwise", "Obsidian", "readwise.io"] },
+      ],
+    },
+  },
 );

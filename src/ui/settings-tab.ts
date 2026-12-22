@@ -227,15 +227,13 @@ export default class ReadwiseMirrorSettingTab extends PluginSettingTab {
       const syntaxNote = container.createDiv({ cls: 'template-syntax-note' });
       syntaxNote.appendText('Supports Nunjucks templating syntax. See ');
       const link = syntaxNote.createEl('a', {
-        // eslint-disable-next-line obsidianmd/ui/sentence-case
-        text: 'built-in filters documentation',
+        text: 'Built-in filters documentation',
         href: 'https://mozilla.github.io/nunjucks/templating.html#builtin-filters',
       });
       link.setAttr('target', '_blank');
       syntaxNote.appendText(' and the ');
       syntaxNote.createEl('a', {
-        // eslint-disable-next-line obsidianmd/ui/sentence-case
-        text: 'documentation in the Wiki',
+        text: 'Documentation in the wiki',
         href: 'https://github.com/jsonMartin/readwise-mirror/wiki/Guide:-Templating',
       });
       syntaxNote.append(' for more details.');
@@ -416,7 +414,6 @@ export default class ReadwiseMirrorSettingTab extends PluginSettingTab {
         createFragment((fragment) => {
           fragment.createEl('strong', { text: 'How to authenticate: ' });
           fragment.appendText('Paste your API key from ');
-          // eslint-disable-next-line obsidianmd/ui/sentence-case
           fragment.createEl('a', { text: 'readwise.io/access_token', href: 'https://readwise.io/access_token' });
           fragment.appendText(', or use the "Authenticate with Readwise" button for automatic retrieval of the token.');
           fragment.createEl('br');
@@ -1363,7 +1360,7 @@ export default class ReadwiseMirrorSettingTab extends PluginSettingTab {
         // Create preview elements below textarea
         const previewContainer = container.createDiv('template-preview');
         previewContainer.createDiv({
-          text: 'Template Preview (Error):',
+          text: 'Template preview (error):',
           cls: ['template-preview-title', 'template-preview-title-error'],
         });
 
