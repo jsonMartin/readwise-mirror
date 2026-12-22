@@ -9,12 +9,18 @@ export const checks = [
   {
     name: 'SC7/KT7 core commands are registered',
     async run(ctx) {
-      const { stdout } = ctx.vaultCli('commands', `filter=${ctx.pluginId}`);
-      if (/(^|\n)\s*Error:/.test(stdout)) ctx.fail(`command listing failed: ${stdout}`);
-      const commandIds = stdout.split('\n').map((line) => line.trim()).filter(Boolean);
-      const missing = ['download', 'test', 'delete', 'update'].filter(
-        (suffix) => !commandIds.includes(`${ctx.pluginId}:${suffix}`),
+      const required = ['download', 'test', 'delete', 'update'].map((suffix) => `${ctx.pluginId}:${suffix}`);
+      // Obsidian empties then refills the command registry while the plugin
+      // reloads, so a listing taken immediately after the reload is empty.
+      const commandIds = await ctx.poll(
+        () => {
+          const { stdout } = ctx.vaultCli('commands', `filter=${ctx.pluginId}`);
+          if (/(^|\n)\s*Error:/.test(stdout)) ctx.fail(`command listing failed: ${stdout}`);
+          return stdout.split('\n').map((line) => line.trim()).filter(Boolean);
+        },
+        (ids) => required.every((id) => ids.includes(id)),
       );
+      const missing = required.filter((id) => !commandIds.includes(id));
       if (missing.length > 0) ctx.fail(`missing commands: ${missing.join(', ')}; got: ${commandIds.join(', ')}`);
     },
   },
