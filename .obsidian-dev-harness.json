@@ -1,12 +1,12 @@
 {
-  "harnessVersion": "1.7.2",
+  "harnessVersion": "1.8.0",
   "plugin": {
     "id": "readwise-mirror",
     "name": "Readwise Mirror"
   },
   "build": {
     "script": "build",
-    "artifactDir": "."
+    "artifactDir": "build"
   },
   "unit": {
     "dir": "tests/unit",
