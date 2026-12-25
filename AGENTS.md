@@ -55,7 +55,7 @@ library into an Obsidian vault.
 
 ## Tests and the harness
 
-- `obsidian-dev-harness` v1.9.3 is vendored under `.odh/` (CLI and templates).
+- `obsidian-dev-harness` v1.10.1 is vendored under `.odh/` (CLI and templates).
   `.obsidian-dev-harness.json` records this repo's configuration: build script `build`,
   artifact directory `.`, unit runner `node:test`, a persistent e2e vault seeded from
   the notes of `Obsidian Sandbox`, and `records: "artifacts"` (records live on the
@@ -86,9 +86,10 @@ npm run harness:record -- key-tests --issue 42 --body-file key-tests.md
 npm run harness:record -- verification --pr 77 --body-file verification.md --commit <sha>
 ```
 
-`harness:record` publishes an artifact where `gh pr-artifact` is installed and posts
-a comment where it is not, and says which it did. Approval stays a human comment; the
-next record names the approver, the date, and the link. The managed Testing section
+`harness:record` publishes a pull request record with `gh pr-artifact` and an issue
+record with `gh issue artifact` (gh 2.108 or later); where the route is unavailable it
+posts a marked comment, and says which it did. Approval stays a human comment; the
+next record states the approval date. The managed Testing section
 below states both gates and the TDD cycle.
 
 <!-- odh:begin testing v12 -->
