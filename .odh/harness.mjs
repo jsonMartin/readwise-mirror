@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 
-const HARNESS_VERSION = "1.9.12";
+const HARNESS_VERSION = "1.10.1";
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 // Resolution order matters: a vendored copy at `<repo>/.odh/harness.mjs` finds
 // its templates at `.odh/templates`; the skill copy finds them one level up.
@@ -1113,9 +1113,35 @@ function gh(args) {
 	return spawnSync("gh", args, { cwd: ROOT, encoding: "utf8" });
 }
 
-function hasArtifactExtension() {
-	const out = gh(["extension", "list"]);
-	return out.status === 0 && /gh-pr-artifact/.test(out.stdout ?? "");
+/**
+ * Which artifact routes this gh can actually take.
+ *
+ * Pull request artifacts are a separate extension (`gh extension list`).
+ * Issue artifacts ship in gh core from 2.108 as a preview command, so the
+ * extension list can never answer for them - probe the command itself. Probed
+ * once per run: three spawns per record() would be waste, and a preview can
+ * change between runs but not inside one.
+ */
+let capabilityCache;
+function recordCapabilities() {
+	if (capabilityCache) return capabilityCache;
+	const ext = gh(["extension", "list"]);
+	const pr = ext.status === 0 && /gh-pr-artifact/.test(ext.stdout ?? "");
+	const issue = gh(["issue", "artifact", "--help"]).status === 0;
+	capabilityCache = { pr, issue };
+	return capabilityCache;
+}
+
+/** Issue artifacts carry no commit: read the list to find the record by name. */
+function listIssueArtifacts(target) {
+	const out = gh(["issue", "artifact", "list", String(target), "--json", "number,name"]);
+	if (out.status !== 0) return null;
+	try {
+		const parsedList = JSON.parse(out.stdout ?? "[]");
+		return Array.isArray(parsedList) ? parsedList : null;
+	} catch {
+		return null;
+	}
 }
 
 /** A full commit OID is what the artifact API accepts; expand a short one. */
@@ -1164,9 +1190,10 @@ function findRecordComment(repoSlug, number, marker) {
  * same name, which is why the spec keeps one object across both gates instead
  * of accumulating dated files.
  *
- * Where no artifact tab exists - another host, an old gh, an issue - the record
- * goes up as a comment, and the comment is edited in place on the next run.
- * Say which happened; never imply an artifact was published when it was not.
+ * Where no artifact route exists - another host, an old gh, a missing
+ * extension - the record goes up as a comment, and the comment is edited in
+ * place on the next run. Say which happened; never imply an artifact was
+ * published when it was not.
  */
 async function record() {
 	const kind = parsed.positionals[1];
@@ -1186,28 +1213,52 @@ async function record() {
 	const commit = fullCommit(option("commit"));
 	const attachments = (option("attach") ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
 	const onIssue = Boolean(issueOption) && !prOption;
+	const capabilities = recordCapabilities();
 
-	// An artifact is a pull request object today, and the extension that
-	// publishes one is not installed by default. Say so rather than fail late.
-	const artifactPath = !onIssue && hasArtifactExtension();
-	const plan = artifactPath
-		? {
-				mode: "artifact",
-				argv: [
-					"pr-artifact", "publish", String(target),
-					"--name", name,
-					"--body-file", bodyFile,
-					...(commit ? ["--commit", commit] : []),
-					...attachments.flatMap((file) => ["--attach", file]),
-				],
-			}
-		: {
-				mode: "comment",
-				argv: [
-					onIssue ? "issue" : "pr", "comment", String(target),
-					"--body-file", bodyFile,
-				],
-			};
+	// Issue artifacts have an edit history, not a commit pin. Dropping --commit
+	// silently would let the caller believe the record names a commit.
+	if (onIssue && commit) die("issue artifacts are not pinned to a commit - omit --commit for --issue");
+
+	const artifactPath = onIssue ? capabilities.issue : capabilities.pr;
+	const attachArgs = attachments.flatMap((file) => ["--attach", file]);
+
+	let plan;
+	if (artifactPath && onIssue) {
+		// Issue artifacts are edited by number, not by name, so the existing
+		// record is found through the list before deciding create or edit.
+		const listed = listIssueArtifacts(target);
+		const existing = listed?.find((entry) => entry?.name === name);
+		plan = existing
+			? {
+					mode: "issue-artifact",
+					updates: true,
+					argv: ["issue", "artifact", "edit", String(target), String(existing.number), "--body-file", bodyFile, ...attachArgs],
+				}
+			: {
+					mode: "issue-artifact",
+					updates: false,
+					argv: ["issue", "artifact", "create", String(target), "--name", name, "--body-file", bodyFile, ...attachArgs],
+				};
+	} else if (artifactPath) {
+		plan = {
+			mode: "artifact",
+			argv: [
+				"pr-artifact", "publish", String(target),
+				"--name", name,
+				"--body-file", bodyFile,
+				...(commit ? ["--commit", commit] : []),
+				...attachArgs,
+			],
+		};
+	} else {
+		plan = {
+			mode: "comment",
+			argv: [
+				onIssue ? "issue" : "pr", "comment", String(target),
+				"--body-file", bodyFile,
+			],
+		};
+	}
 
 	// A record is one document per name, not a diary. On the comment route the
 	// harness marks its own comment and edits it in place, so a second run of
@@ -1215,9 +1266,9 @@ async function record() {
 	const marker = `<!-- odh-record ${name} -->`;
 	const commentNumber = String(target).match(/(\d+)\/?$/)?.[1];
 	const repoSlug = gh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).stdout?.trim() ?? "";
-	const previousComment = commentNumber && repoSlug ? findRecordComment(repoSlug, commentNumber, marker) : null;
+	const previousComment = plan.mode === "comment" && commentNumber && repoSlug ? findRecordComment(repoSlug, commentNumber, marker) : null;
 
-	if (onIssue || !artifactPath) {
+	if (plan.mode === "comment") {
 		// Compose the marked body once, so create and update publish byte-identical text.
 		const markedBody = path.join(os.tmpdir(), `odh-record-${name.replace(/[^\w.-]/g, "-")}.md`);
 		await writeFile(markedBody, `${marker}\n${await readFile(path.resolve(ROOT, bodyFile), "utf8")}`);
@@ -1230,7 +1281,10 @@ async function record() {
 	if (flag("dry-run")) {
 		const payload = { kind, name, target, mode: plan.mode, updated: Boolean(plan.updates), command: `gh ${plan.argv.join(" ")}`, commit, attachments };
 		if (AS_JSON) console.log(JSON.stringify(payload, null, 2));
-		else print(`would publish "${name}" as a ${plan.mode}${plan.updates ? " (editing the existing record comment)" : ""}\n  gh ${plan.argv.join(" ")}`);
+		else {
+			const what = plan.updates ? " (updating the existing record)" : "";
+			print(`would publish "${name}" as a ${plan.mode}${what}\n  gh ${plan.argv.join(" ")}`);
+		}
 		return 0;
 	}
 
@@ -1247,6 +1301,19 @@ async function record() {
 		const confirmed = listed.status === 0 && new RegExp(`(^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(listed.stdout ?? "");
 		if (!confirmed) {
 			process.stderr.write(`harness: gh reported success but "${name}" is not in the pull request's artifact list\n`);
+			return 1;
+		}
+	} else if (plan.mode === "issue-artifact") {
+		// Names are not unique on an issue, so one name means one artifact. Two
+		// would mean the update path created a rival copy of the record.
+		const after = listIssueArtifacts(target);
+		const copies = (after ?? []).filter((entry) => entry?.name === name).length;
+		if (copies === 0) {
+			process.stderr.write(`harness: gh reported success but "${name}" is not in the issue's artifact list\n`);
+			return 1;
+		}
+		if (copies > 1) {
+			process.stderr.write(`harness: the issue holds ${copies} artifacts named "${name}"\n`);
 			return 1;
 		}
 	} else if (repoSlug && commentNumber) {
@@ -1267,7 +1334,14 @@ async function record() {
 	}
 
 	const verb = plan.updates ? "updated" : "published";
-	const where = plan.mode === "artifact" ? `artifact "${name}" on ${target}` : `comment on ${target} (no artifact tab available - install github/gh-pr-artifact to publish an artifact)`;
+	const where =
+		plan.mode === "artifact"
+			? `artifact "${name}" on ${target}`
+			: plan.mode === "issue-artifact"
+				? `artifact "${name}" on issue ${target}`
+				: onIssue
+					? `comment on ${target} (this gh cannot publish issue artifacts - gh 2.108 or later can)`
+					: `comment on ${target} (no artifact tab available - install github/gh-pr-artifact to publish an artifact)`;
 	if (AS_JSON) console.log(JSON.stringify({ kind, name, target, mode: plan.mode, updated: Boolean(plan.updates), verified: true }, null, 2));
 	else print(`${verb} ${kind} as ${where}`);
 	return 0;

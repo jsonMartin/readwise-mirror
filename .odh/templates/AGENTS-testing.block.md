@@ -1,4 +1,4 @@
-<!-- odh:begin testing v11 -->
+<!-- odh:begin testing v12 -->
 ## Testing
 
 Two layers, no test framework. Unit tests run headless in Node; UI and
@@ -91,10 +91,11 @@ npm run harness:record -- key-tests --issue 42 --body-file key-tests.md
 npm run harness:record -- verification --pr 77 --body-file verification.md --commit <sha>
 ```
 
-`harness record` uses `gh pr-artifact` where it is installed and posts a comment
-where it is not, and says which it did. A Markdown file in `docs/` is the record
-only for a repository with no tracker (`records: files` in
-`.obsidian-dev-harness.json`).
+`harness record` publishes a pull request record with `gh pr-artifact` and an
+issue record with `gh issue artifact` (gh 2.108 or later); where the route is
+unavailable it posts a marked comment and says which it did. A Markdown file in
+`docs/` is the record only for a repository with no tracker
+(`records: files` in `.obsidian-dev-harness.json`).
 
 1. **Gate 1 - specification.** Write a versioned spec with numbered success
    criteria (SC1, SC2, ...), assumptions, boundaries, and an out-of-scope list.
