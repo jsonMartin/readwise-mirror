@@ -1,0 +1,40 @@
+{
+  "harnessVersion": "1.10.1",
+  "plugin": {
+    "id": "readwise-mirror",
+    "name": "Readwise Mirror"
+  },
+  "build": {
+    "script": "build",
+    "artifactDir": "."
+  },
+  "unit": {
+    "dir": "tests/unit",
+    "runner": "scripts/run-unit-tests.mjs",
+    "mock": "tests/mocks/obsidian.ts",
+    "runnerKind": "node:test"
+  },
+  "e2e": {
+    "script": "tests/e2e/run-obsidian-cli.mjs",
+    "vaultMode": "persistent",
+    "seed": "sandbox",
+    "resetVault": "never",
+    "allowConsoleErrors": [],
+    "allowConsoleWarnings": []
+  },
+  "ci": {
+    "workflow": ".github/workflows/pr-tests.yml",
+    "sourcePrefixes": [
+      "src/"
+    ],
+    "testPrefixes": [
+      "tests/"
+    ],
+    "waiverLabels": [
+      "skip-test-check",
+      "no-tests-needed"
+    ],
+    "baseBranch": "beta"
+  },
+  "records": "artifacts"
+}
